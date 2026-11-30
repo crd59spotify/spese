@@ -110,7 +110,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <p class="hint" style="margin:8px 4px 0">Tocca il nome di una categoria per rinominarla o eliminarla.</p>
     <div class="chart" id="chart" role="img"></div>
   </div>
-  <button class="link" id="bopen">Backup e ripristino</button>
+  <button class="link" id="bopen">Esporta e backup</button>
 </main>
 <button class="fab" id="add">+ Aggiungi spesa</button>
 
@@ -177,17 +177,17 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
 <div class="scrim" id="bscrim">
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="btitle">
-    <h2 id="btitle">Backup e ripristino</h2>
+    <h2 id="btitle">Esporta e backup</h2>
+    <label>Esporta in Excel</label>
+    <div style="display:flex;gap:10px"><select id="xm" aria-label="Mese" style="flex:1"></select><select id="xy" aria-label="Anno" style="flex:1"></select></div>
+    <div class="btns" style="flex-direction:column;margin-top:12px"><button class="save" id="xmbtn">Scarica il mese</button><button class="cancel" id="xybtn">Scarica tutto l’anno</button></div>
+    <p class="hint" style="margin-top:8px">Il file si apre con Excel, Numbers e Fogli Google. Il mese comprende anche le spese fisse; l’anno ha un riepilogo e un foglio per ogni mese.</p>
+    <p class="err" id="xhint" role="alert"></p>
+    <label style="margin-top:14px">Backup sul telefono</label>
     <p class="hint" id="bstat"></p>
     <p class="hint" style="font-size:12px">Versione app: 20 nov 2026 · spese fisse nel foglio</p>
     <div class="btns"><button class="cancel" id="bexp">Salva file</button><button class="cancel" id="bimp">Importa file</button></div>
     <input type="file" id="bfile" accept="application/json,.json" hidden>
-    <label for="surl">Google Sheet: indirizzo dello script</label>
-    <input id="surl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" inputmode="url">
-    <label for="skey">Chiave</label>
-    <input id="skey" placeholder="La stessa scritta nello script" autocomplete="off" autocapitalize="off">
-    <p class="hint" id="sstat" style="margin-top:8px"></p>
-    <div class="btns"><button class="cancel" id="sunlink">Scollega</button><button class="save" id="ssave">Collega e sincronizza</button></div>
     <label>Versioni salvate in automatico</label>
     <div class="list" id="bsnaps"></div>
     <div class="btns"><button class="cancel" id="bclose">Chiudi</button></div>
@@ -241,7 +241,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       .map(function(f){return {id:f.id||Date.now(),name:f.name,start:f.start,end:ok.test(f.end||'')?f.end:null,amts:f.amts.map(function(x){return {from:x.from,amt:+x.amt}}).sort(function(a,b){return a.from<b.from?-1:1})}});
   }
   try{fixed=cleanFixed(JSON.parse(localStorage.getItem(FK)||'[]'))}catch(e){fixed=[]}
-  function saveFixed(){try{localStorage.setItem(FK,JSON.stringify(fixed))}catch(e){}snapshot();markDirty()}
+  function saveFixed(){try{localStorage.setItem(FK,JSON.stringify(fixed))}catch(e){}snapshot()}
   function fAmt(f,k){
     if(f.start>k||(f.end&&f.end<k))return null;
     var a=null;f.amts.forEach(function(x){if(x.from<=k&&(!a||x.from>=a.from))a=x});
@@ -252,7 +252,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   function prevYm(k){var q=k.split('-'),d=new Date(+q[0],+q[1]-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
   function persist(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){$('err').textContent='Impossibile salvare: controlla lo spazio del browser.'}
     snapshot();
-    markDirty();
   }
   function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
   function ym(d){return d.slice(0,7)}
@@ -588,7 +587,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       box.appendChild(b);
     });
   })}
-  $('bopen').onclick=function(){var c=cfg();$('surl').value=c?c.url:'';$('skey').value=c?c.key:'';describe();drawBackups();bsc.classList.add('on')};
+  $('bopen').onclick=function(){initExport();drawBackups();bsc.classList.add('on')};
   $('bclose').onclick=function(){bsc.classList.remove('on')};
   bsc.onclick=function(e){if(e.target===this)bsc.classList.remove('on')};
   $('bexp').onclick=function(){
@@ -610,59 +609,189 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   var hasMain=true;try{hasMain=localStorage.getItem(KEY)!==null}catch(e){}
   if(!hasMain)snaps().then(function(s){if(s.length&&s[0].items.length)ask('Ho trovato un backup automatico del '+fdt(s[0].t)+' con '+s[0].items.length+' spese. Vuoi ripristinarlo?','Ripristina',function(){applyItems(s[0].items,s[0].budget,s[0].fixed,s[0].cats)})});
 
-  // Sincronizzazione automatica con Google Sheet (stato completo, riprova se offline)
-  var SK='spese-sync',DK='spese-dirty',timer=null,busy=false,rev=0;
-  function cfg(){try{return JSON.parse(localStorage.getItem(SK)||'null')}catch(e){return null}}
-  function setCfg(c){try{if(c)localStorage.setItem(SK,JSON.stringify(c));else localStorage.removeItem(SK)}catch(e){}}
-  function dirty(v){try{if(v===undefined)return localStorage.getItem(DK)==='1';if(v)localStorage.setItem(DK,'1');else localStorage.removeItem(DK)}catch(e){}}
-  function sstat(m){$('sstat').textContent=m}
-  function describe(){var c=cfg();if(!c){sstat('Non collegato: le spese restano solo sul telefono.');return}sstat(dirty()?'In attesa di sincronizzazione…':(c.last?'Sincronizzato il '+fdt(c.last)+'.'+(c.info?' Inviate '+c.info+'.':''):'Collegato.'))}
-  function post(c,payload){
-    var body=JSON.stringify(payload),h={'Content-Type':'text/plain;charset=utf-8'};
-    return fetch(c.url,{method:'POST',headers:h,body:body}).then(function(r){return r.json()}).catch(function(){
-      return fetch(c.url,{method:'POST',mode:'no-cors',headers:h,body:body}).then(function(){return {ok:true}});
-    });
+  // La vecchia sincronizzazione con Google Sheet non c'è più: tolgo i dati di collegamento
+  try{localStorage.removeItem('spese-sync');localStorage.removeItem('spese-dirty')}catch(e){}
+
+  // ---------- Esportazione in Excel (file .xlsx creato nell'app, funziona anche offline) ----------
+  var MESI=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+  var MESI3=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+  function cap(t){return t.charAt(0).toUpperCase()+t.slice(1)}
+  function p2(n){return String(n).padStart(2,'0')}
+  function serial(d){var p=d.split('-');return Math.round((Date.UTC(+p[0],+p[1]-1,+p[2])-Date.UTC(1899,11,30))/864e5)}
+  function colName(i){var s='';i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+  function xe(t){return String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  var crcT=null;
+  function crc32(b){
+    if(!crcT){crcT=[];for(var n=0;n<256;n++){var c=n;for(var k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;crcT[n]=c>>>0}}
+    var c2=0xFFFFFFFF;for(var i=0;i<b.length;i++)c2=crcT[(c2^b[i])&255]^(c2>>>8);
+    return (c2^0xFFFFFFFF)>>>0;
   }
-  function sync(){
-    var c=cfg();if(!c||!dirty()||busy)return;
-    if(navigator.onLine===false){describe();return}
-    busy=true;sstat('Sincronizzazione…');var sent=rev;
-    var pl={key:c.key,items:JSON.parse(JSON.stringify(items)),fixed:fixedRows()};
-    post(c,pl).then(function(res){
-      busy=false;
-      if(res&&res.ok){c.last=Date.now();c.ym=nowYm();c.info=pl.items.length+' spese e '+pl.fixed.length+' righe di spese fisse';setCfg(c);if(rev===sent)dirty(false);describe();if(rev!==sent)sync()}
-      else sstat('Errore: '+((res&&res.error)||'risposta non valida')+'.');
-    }).catch(function(){busy=false;describe()});
-  }
-  function nowYm(){return iso(new Date()).slice(0,7)}
-  function nextYm(k){var q=k.split('-'),d=new Date(+q[0],+q[1],1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
-  // Spese fisse "spalmate" mese per mese, dall'inizio fino al mese corrente (o all'ultimo mese con spese)
-  function fixedRows(){
-    var last=nowYm(),out=[];
-    items.forEach(function(i){var m=ym(i.date);if(m>last)last=m});
-    fixed.forEach(function(f){if(f.start>last)last=f.start});
-    fixed.forEach(function(f){
-      var k=f.start,guard=0;
-      while(k<=last&&guard++<600){
-        if(f.end&&k>f.end)break;
-        var a=fAmt(f,k);if(a!==null)out.push({month:k,name:f.name,amt:a});
-        k=nextYm(k);
-      }
+  function zip(files){
+    var enc=new TextEncoder(),parts=[],cd=[],off=0,d=new Date();
+    var dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF;
+    var dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+    files.forEach(function(f){
+      var name=enc.encode(f.name),data=enc.encode(f.text),crc=crc32(data);
+      var lh=new DataView(new ArrayBuffer(30));
+      lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);
+      lh.setUint16(10,dt,true);lh.setUint16(12,dd,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);
+      lh.setUint16(26,name.length,true);lh.setUint16(28,0,true);
+      parts.push(new Uint8Array(lh.buffer),name,data);
+      var ch=new DataView(new ArrayBuffer(46));
+      ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);
+      ch.setUint16(12,dt,true);ch.setUint16(14,dd,true);ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);
+      ch.setUint16(28,name.length,true);ch.setUint16(30,0,true);ch.setUint16(32,0,true);ch.setUint16(34,0,true);ch.setUint16(36,0,true);ch.setUint32(38,0,true);ch.setUint32(42,off,true);
+      cd.push(new Uint8Array(ch.buffer),name);
+      off+=30+name.length+data.length;
     });
+    var cdSize=0;cd.forEach(function(x){cdSize+=x.length});
+    var end=new DataView(new ArrayBuffer(22));
+    end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);
+    end.setUint32(12,cdSize,true);end.setUint32(16,off,true);
+    return new Blob(parts.concat(cd,[new Uint8Array(end.buffer)]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function xf(nf,font,fill,border){return '<xf numFmtId="'+nf+'" fontId="'+font+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>'}
+  // stili: 0 base, 1 grassetto, 2 titolo, 3 intestazione, 4 euro, 5 euro totale, 6 data, 7 etichetta totale, 8 differenza, 9 euro (0 = trattino), 10 totale (0 = trattino), 11 differenza totale
+  var STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<numFmts count="4"><numFmt numFmtId="164" formatCode="#,##0.00 &quot;€&quot;"/><numFmt numFmtId="165" formatCode="#,##0.00 &quot;€&quot;;-#,##0.00 &quot;€&quot;;&quot;–&quot;"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="#,##0.00 &quot;€&quot;;[Red]-#,##0.00 &quot;€&quot;"/></numFmts>'+
+    '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'+
+    '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF4E9F6C"/><bgColor indexed="64"/></patternFill></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE3EBE6"/><bgColor indexed="64"/></patternFill></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills>'+
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color auto="1"/></top><bottom/><diagonal/></border></borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="12">'+[xf(0,0,0,0),xf(0,1,0,0),xf(0,2,2,0),xf(0,1,3,0),xf(164,0,0,0),xf(164,1,4,1),xf(166,0,0,0),xf(0,1,4,1),xf(167,0,0,0),xf(165,0,0,0),xf(165,1,4,1),xf(167,1,4,1)].join('')+'</cellXfs>'+
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  function sheetXml(sh){
+    var rows=sh.rows.map(function(r,ri){
+      var cs=r.map(function(c,ci){
+        if(c===null||c===undefined)return '';
+        if(typeof c!=='object')c={v:c};
+        var ref=colName(ci)+(ri+1),st=c.s?' s="'+c.s+'"':'';
+        if(c.f!==undefined)return '<c r="'+ref+'"'+st+'><f>'+xe(c.f)+'</f><v>'+(+c.v||0)+'</v></c>';
+        if(typeof c.v==='number')return '<c r="'+ref+'"'+st+'><v>'+c.v+'</v></c>';
+        if(c.v===''||c.v===null||c.v===undefined)return c.s?'<c r="'+ref+'"'+st+'/>':'';
+        return '<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+xe(c.v)+'</t></is></c>';
+      }).join('');
+      return '<row r="'+(ri+1)+'">'+cs+'</row>';
+    }).join('');
+    var cols='<cols>'+sh.cols.map(function(w,i){return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+cols+'<sheetData>'+rows+'</sheetData></worksheet>';
+  }
+  function xlsx(sheets){
+    var H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',N='http://schemas.openxmlformats.org/',n=sheets.length;
+    var ct=H+'<Types xmlns="'+N+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+      sheets.map(function(s,i){return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}).join('')+'</Types>';
+    var rels=H+'<Relationships xmlns="'+N+'package/2006/relationships"><Relationship Id="rId1" Type="'+N+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+    var wb=H+'<workbook xmlns="'+N+'spreadsheetml/2006/main" xmlns:r="'+N+'officeDocument/2006/relationships"><sheets>'+
+      sheets.map(function(s,i){return '<sheet name="'+xe(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>'}).join('')+'</sheets></workbook>';
+    var wbr=H+'<Relationships xmlns="'+N+'package/2006/relationships">'+
+      sheets.map(function(s,i){return '<Relationship Id="rId'+(i+1)+'" Type="'+N+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>'}).join('')+
+      '<Relationship Id="rId'+(n+1)+'" Type="'+N+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+    var files=[{name:'[Content_Types].xml',text:ct},{name:'_rels/.rels',text:rels},{name:'xl/workbook.xml',text:wb},{name:'xl/_rels/workbook.xml.rels',text:wbr},{name:'xl/styles.xml',text:STYLES}];
+    sheets.forEach(function(s,i){files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',text:sheetXml(s)})});
+    return zip(files);
+  }
+  function titleRow(t,n){var r=[{v:t,s:2}];for(var i=1;i<n;i++)r.push({v:'',s:2});return r}
+  // elenco di un mese: spese fisse, poi spese in ordine di data, poi il totale
+  function listSheet(name,title,k,withFixed){
+    var fx=withFixed?activeFixed(k):[];
+    var its=items.filter(function(i){return ym(i.date)===k}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.id-b.id});
+    var rows=[titleRow(title,4),[{v:'Data',s:3},{v:'Categoria',s:3},{v:'Importo',s:3},{v:'Nota',s:3}]];
+    var first=rows.length+1,total=0;
+    fx.slice().sort(function(a,b){return a.f.name<b.f.name?-1:1}).forEach(function(x){rows.push(['',FIX,{v:x.amt,s:4},x.f.name]);total+=x.amt});
+    its.forEach(function(i){rows.push([{v:serial(i.date),s:6},i.cat,{v:i.amt,s:4},i.note||'']);total+=i.amt});
+    var last=rows.length,tot={v:r2(total),s:5};
+    if(last>=first)tot.f='SUM(C'+first+':C'+last+')';
+    rows.push([{v:'Totale '+title.toLowerCase(),s:7},{v:'',s:7},tot,{v:'',s:7}]);
+    return {name:name,cols:[14,26,14,36],rows:rows};
+  }
+  // riepilogo del mese per categoria: previste, effettive, differenza
+  function budgetSheet(k){
+    var names=[FIX].concat(catsFor(k)),act={},q=k.split('-');
+    items.forEach(function(i){if(ym(i.date)===k)act[i.cat]=(act[i.cat]||0)+i.amt});
+    activeFixed(k).forEach(function(x){act[FIX]=(act[FIX]||0)+x.amt});
+    var rows=[titleRow('Budget di '+MESI[+q[1]-1]+' '+q[0],4),[{v:'Categoria',s:3},{v:'Previste',s:3},{v:'Effettive',s:3},{v:'Diff.',s:3}]];
+    var first=rows.length+1,tp=0,ta=0;
+    names.forEach(function(c){
+      var r=rows.length+1,p=budget[c]||0,a=r2(act[c]||0);tp+=p;ta+=a;
+      rows.push([c,{v:p,s:4},{v:a,s:4},{v:r2(p-a),s:8,f:'B'+r+'-C'+r}]);
+    });
+    var last=rows.length,r=last+1;
+    rows.push([{v:'Totale',s:7},{v:r2(tp),s:5,f:'SUM(B'+first+':B'+last+')'},{v:r2(ta),s:5,f:'SUM(C'+first+':C'+last+')'},{v:r2(tp-ta),s:11,f:'B'+r+'-C'+r}]);
+    return {name:'Budget',cols:[26,14,14,14],rows:rows};
+  }
+  // ultimo mese da includere nell'anno: i passati per intero, l'anno in corso fino a oggi, i futuri solo se hanno spese
+  function lastMonthOf(Y){
+    var now=new Date(),ny=now.getFullYear(),nm=now.getMonth()+1,li=0;
+    items.forEach(function(i){if(+i.date.slice(0,4)===Y)li=Math.max(li,+i.date.slice(5,7))});
+    return Y<ny?12:(Y===ny?Math.max(nm,li):li);
+  }
+  function yearSheets(Y){
+    var last=lastMonthOf(Y),act={},seen={};
+    for(var m=1;m<=last;m++){
+      var k=Y+'-'+p2(m);act[k]={};
+      items.forEach(function(i){if(ym(i.date)===k){act[k][i.cat]=(act[k][i.cat]||0)+i.amt;seen[i.cat]=1}});
+      activeFixed(k).forEach(function(x){act[k][FIX]=(act[k][FIX]||0)+x.amt;seen[FIX]=1});
+    }
+    // categorie: spese fisse, poi l'elenco delle categorie, poi eventuali altre usate
+    var names=[];if(seen[FIX])names.push(FIX);
+    catList.forEach(function(c){
+      var used=!!seen[c.name],act12=false;
+      for(var m=1;m<=12;m++)if(catActive(c,Y+'-'+p2(m)))act12=true;
+      if(used||act12)names.push(c.name);
+    });
+    Object.keys(seen).forEach(function(c){if(names.indexOf(c)<0)names.push(c)});
+    var rows=[titleRow('Riepilogo '+Y,14),[{v:'Categoria',s:3}].concat(MESI3.map(function(t){return {v:t,s:3}}),[{v:'Totale anno',s:3}])];
+    var first=rows.length+1;
+    names.forEach(function(c){
+      var r=rows.length+1,row=[c],tot=0;
+      for(var m=1;m<=12;m++){var v=r2((act[Y+'-'+p2(m)]||{})[c]||0);tot+=v;row.push({v:v,s:9})}
+      row.push({v:r2(tot),s:9,f:'SUM(B'+r+':M'+r+')'});rows.push(row);
+    });
+    var lastR=rows.length,tr=[{v:'Totale',s:7}],gt=0;
+    for(var m2=1;m2<=12;m2++){
+      var sum=0;names.forEach(function(c){sum+=(act[Y+'-'+p2(m2)]||{})[c]||0});sum=r2(sum);gt+=sum;
+      tr.push(names.length?{v:sum,s:10,f:'SUM('+colName(m2)+first+':'+colName(m2)+lastR+')'}:{v:0,s:10});
+    }
+    tr.push(names.length?{v:r2(gt),s:10,f:'SUM(N'+first+':N'+lastR+')'}:{v:0,s:10});
+    rows.push(tr);
+    var cols=[26];for(var i=0;i<12;i++)cols.push(12);cols.push(15);
+    var out=[{name:'Riepilogo',cols:cols,rows:rows}];
+    for(var mm=1;mm<=last;mm++){
+      var kk=Y+'-'+p2(mm);
+      if(items.some(function(i){return ym(i.date)===kk})||activeFixed(kk).length)
+        out.push(listSheet(cap(MESI[mm-1]),cap(MESI[mm-1])+' '+Y,kk,true));
+    }
     return out;
   }
-  function checkMonth(){var c=cfg();if(c&&c.ym!==nowYm()){rev++;dirty(true)}}
-  function markDirty(){if(!cfg())return;rev++;dirty(true);clearTimeout(timer);timer=setTimeout(sync,1500)}
-  $('ssave').onclick=function(){
-    var url=$('surl').value.trim(),key=$('skey').value.trim();
-    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){sstat('Indirizzo non valido: deve finire con /exec.');return}
-    if(!key){sstat('Inserisci la chiave.');return}
-    setCfg({url:url,key:key});rev++;dirty(true);sync();
-  };
-  $('sunlink').onclick=function(){ask('Scollegare il Google Sheet? Il foglio resta com’è.','Scollega',function(){setCfg(null);dirty(false);$('surl').value='';$('skey').value='';describe()})};
-  window.addEventListener('online',sync);
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){checkMonth();sync()}});
-  checkMonth();sync();
+  function saveBlob(blob,name){
+    function dl(){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(a.href)},4000)}
+    var f=null;try{f=new File([blob],name,{type:blob.type})}catch(e){}
+    if(f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(function(e){if(!e||e.name!=='AbortError')dl()});return}
+    dl();
+  }
+  function xLabels(){var m=+$('xm').value,y=+$('xy').value;$('xmbtn').textContent='Scarica '+MESI[m-1]+' '+y;$('xybtn').textContent='Scarica tutto il '+y}
+  function initExport(){
+    var xm=$('xm'),xy=$('xy'),ys={};xm.innerHTML='';xy.innerHTML='';
+    MESI.forEach(function(n,i){var o=document.createElement('option');o.value=i+1;o.textContent=cap(n);xm.appendChild(o)});
+    ys[cur.getFullYear()]=1;ys[new Date().getFullYear()]=1;
+    items.forEach(function(i){ys[+i.date.slice(0,4)]=1});fixed.forEach(function(f){ys[+f.start.slice(0,4)]=1});
+    Object.keys(ys).sort().forEach(function(y){var o=document.createElement('option');o.value=y;o.textContent=y;xy.appendChild(o)});
+    xm.value=cur.getMonth()+1;xy.value=cur.getFullYear();$('xhint').textContent='';xLabels();
+  }
+  $('xm').onchange=xLabels;$('xy').onchange=xLabels;
+  function runExport(fn){try{fn();$('xhint').textContent=''}catch(e){$('xhint').textContent='Non riesco a creare il file: '+(e&&e.message||e)}}
+  $('xmbtn').onclick=function(){runExport(function(){
+    var m=+$('xm').value,y=+$('xy').value,k=y+'-'+p2(m);
+    saveBlob(xlsx([listSheet('Spese',cap(MESI[m-1])+' '+y,k,true),budgetSheet(k)]),'SaveUp-'+k+'.xlsx');
+  })};
+  $('xybtn').onclick=function(){runExport(function(){
+    var y=+$('xy').value;
+    saveBlob(xlsx(yearSheets(y)),'SaveUp-'+y+'.xlsx');
+  })};
 
   prune();
 

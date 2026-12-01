@@ -64,9 +64,9 @@ input.amt{font-size:30px;font-weight:700;padding:10px 12px}
 .bt td input{width:76px;text-align:right;font-size:16px;padding:7px 8px}
 .bt tfoot td{font-weight:700;border-top:2px solid var(--line);padding:12px 8px}
 .neg{color:var(--bad)}
-.chart{display:flex;justify-content:center;gap:28px;align-items:flex-end;margin:24px 0 4px}
-.chart .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:110px}
-.chart .bar{width:64px;border-radius:6px 6px 0 0;min-height:3px}
+.chart{display:flex;justify-content:center;gap:14px;align-items:flex-end;margin:24px 0 4px}
+.chart .col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:94px}
+.chart .bar{width:56px;border-radius:6px 6px 0 0;min-height:3px}
 .chart b{font-size:15px;margin-bottom:6px;font-variant-numeric:tabular-nums}
 .chart small{color:var(--mut);margin-top:8px;font-size:14px}
 .dotbtn{position:absolute;top:11px;right:-5px;width:44px;height:44px;background:none;border:0;padding:0;display:grid;place-items:center;cursor:pointer}
@@ -84,6 +84,12 @@ input.amt{font-size:30px;font-weight:700;padding:10px 12px}
 .bt td.plus{text-align:center;padding:0}
 .addcat{width:100%;background:none;border:0;color:var(--acc);font:600 24px/1 -apple-system,system-ui,sans-serif;padding:10px;cursor:pointer}
 #catscrim{z-index:6}
+.inc{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border-radius:14px;padding:6px 8px 6px 14px;margin-top:10px}
+.inc label{margin:0;color:var(--ink);font-weight:600;font-size:16px}
+.inc input{width:120px;text-align:right;font-size:16px;padding:7px 8px}
+.sav{text-align:center;font-weight:600;margin:6px 0 0}
+.sav.neg{color:var(--bad)}
+.sav.hint{font-weight:400}
 .link{display:block;margin:24px auto 0;background:none;border:0;color:var(--acc);font:inherit;padding:10px;cursor:pointer}
 .hint{color:var(--mut);font-size:14px;margin:0 0 4px}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -106,9 +112,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div class="cats" id="cats"></div>
   <div id="list"></div>
   <div id="bview" hidden>
+    <div class="inc"><label for="incinp" id="inclbl">Entrate</label><input id="incinp" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Entrate del mese"></div>
     <table class="bt" id="bt"></table>
     <p class="hint" style="margin:8px 4px 0">Tocca il nome di una categoria per rinominarla o eliminarla.</p>
     <div class="chart" id="chart" role="img"></div>
+    <p class="sav" id="sav"></p>
   </div>
   <button class="link" id="bopen">Esporta e backup</button>
 </main>
@@ -181,7 +189,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <label>Esporta in Excel</label>
     <div style="display:flex;gap:10px"><select id="xm" aria-label="Mese" style="flex:1"></select><select id="xy" aria-label="Anno" style="flex:1"></select></div>
     <div class="btns" style="flex-direction:column;margin-top:12px"><button class="save" id="xmbtn">Scarica il mese</button><button class="cancel" id="xybtn">Scarica tutto l’anno</button></div>
-    <p class="hint" style="margin-top:8px">Il file si apre con Excel, Numbers e Fogli Google. Il mese comprende anche le spese fisse; l’anno ha un riepilogo e un foglio per ogni mese.</p>
+    <p class="hint" style="margin-top:8px">Il file si apre con Excel, Numbers e Fogli Google. Il mese comprende anche le spese fisse; l’anno ha un riepilogo e un foglio per ogni mese. Con le entrate trovi anche il risparmio e un grafico.</p>
     <p class="err" id="xhint" role="alert"></p>
     <label style="margin-top:14px">Backup sul telefono</label>
     <p class="hint" id="bstat"></p>
@@ -241,6 +249,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       .map(function(f){return {id:f.id||Date.now(),name:f.name,start:f.start,end:ok.test(f.end||'')?f.end:null,amts:f.amts.map(function(x){return {from:x.from,amt:+x.amt}}).sort(function(a,b){return a.from<b.from?-1:1})}});
   }
   try{fixed=cleanFixed(JSON.parse(localStorage.getItem(FK)||'[]'))}catch(e){fixed=[]}
+  // Entrate: un importo per ogni mese (chiave "2026-11")
+  var IK='spese-income',income={};
+  function cleanIncome(o){var r={};if(o&&typeof o==='object')Object.keys(o).forEach(function(k){var v=+o[k];if(/^\d{4}-\d{2}$/.test(k)&&isFinite(v)&&v>0)r[k]=r2(v)});return r}
+  try{income=cleanIncome(JSON.parse(localStorage.getItem(IK)||'{}'))}catch(e){income={}}
+  function saveIncome(){try{localStorage.setItem(IK,JSON.stringify(income))}catch(e){}snapshot()}
   function saveFixed(){try{localStorage.setItem(FK,JSON.stringify(fixed))}catch(e){}snapshot()}
   function fAmt(f,k){
     if(f.start>k||(f.end&&f.end<k))return null;
@@ -301,21 +314,31 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   var eur0=new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',minimumFractionDigits:0,maximumFractionDigits:2});
   function r2(n){return Math.round(n*100)/100}
   function saveBudget(){try{localStorage.setItem(BK,JSON.stringify(budget))}catch(e){}snapshot()}
-  function drawChart(tp,ta){
-    var ch=$('chart'),max=Math.max(tp,ta,1),H=110;ch.innerHTML='';
-    ch.setAttribute('aria-label','Confronto: previste '+eur0.format(tp)+', effettive '+eur0.format(ta));
-    [['Previste',tp,'#8FA3BF'],['Effettive',ta,(tp>0&&ta>tp)?'var(--bad)':'var(--acc)']].forEach(function(x){
+  function drawChart(tp,ta,inc){
+    var ch=$('chart'),max=Math.max(tp,ta,inc,1),H=110;ch.innerHTML='';
+    ch.setAttribute('aria-label','Confronto: entrate '+eur0.format(inc)+', previste '+eur0.format(tp)+', effettive '+eur0.format(ta));
+    [['Entrate',inc,'#4E9F6C'],['Previste',tp,'#8FA3BF'],['Effettive',ta,(tp>0&&ta>tp)?'var(--bad)':'var(--acc)']].forEach(function(x){
       var col=document.createElement('div');col.className='col';
       var b=document.createElement('b');b.textContent=eur0.format(x[1]);
       var bar=document.createElement('div');bar.className='bar';bar.style.height=Math.round(x[1]/max*H)+'px';bar.style.background=x[2];
       var l=document.createElement('small');l.textContent=x[0];
       col.appendChild(b);col.appendChild(bar);col.appendChild(l);ch.appendChild(col);
     });
+    var sv=$('sav'),d=r2(inc-ta);
+    if(inc>0){sv.textContent=(d>=0?'Risparmiato questo mese: ':'Spese oltre le entrate: ')+eur0.format(Math.abs(d));sv.className='sav'+(d<0?' neg':'')}
+    else{sv.textContent='Inserisci le entrate del mese per vedere quanto risparmi.';sv.className='sav hint'}
   }
+  var budgetUpd=null;
+  $('incinp').onchange=function(){
+    var v=parseFloat(this.value.replace(/\s/g,'').replace(',','.'));if(!isFinite(v)||v<0)v=0;v=r2(v);
+    var k=curYm();if(v)income[k]=v;else delete income[k];
+    this.value=v?String(v).replace('.',','):'';saveIncome();if(budgetUpd)budgetUpd();
+  };
   function renderBudget(mine,fx){
     if(tab!=='budget')return;
     var act={};mine.forEach(function(i){act[i.cat]=(act[i.cat]||0)+i.amt});
     fx.forEach(function(x){act[FIX]=(act[FIX]||0)+x.amt});
+    var kk=curYm();$('inclbl').textContent='Entrate di '+monthLabel(kk);$('incinp').value=income[kk]?String(income[kk]).replace('.',','):'';
     var t=$('bt');t.innerHTML='<thead><tr><th>Categoria</th><th>Previste</th><th>Effettive</th><th>Diff.</th></tr></thead>';
     var tb=document.createElement('tbody'),cells={},rows=[FIX].concat(catsFor(curYm()));
     rows.forEach(function(c){
@@ -345,9 +368,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       });
       tp=r2(tp);ta=r2(ta);df=r2(tp-ta);
       f[1].textContent=eur0.format(tp);f[2].textContent=eur0.format(ta);f[3].textContent=eur0.format(df);f[3].className=df<0?'neg':'';
-      drawChart(tp,ta);
+      drawChart(tp,ta,income[curYm()]||0);
     }
-    upd();
+    budgetUpd=upd;upd();
   }
   function setTab(x){tab=x;$('tabS').className=x==='spese'?'on':'';$('tabB').className=x==='budget'?'on':'';$('tabS').setAttribute('aria-pressed',x==='spese');$('tabB').setAttribute('aria-pressed',x==='budget');render()}
   $('tabS').onclick=function(){setTab('spese')};
@@ -561,16 +584,17 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
   // Backup automatico: una copia in IndexedDB a ogni modifica (ultime 30)
   function idb(){return new Promise(function(res,rej){var r=indexedDB.open('spese-db',1);r.onupgradeneeded=function(){r.result.createObjectStore('snap',{keyPath:'t'})};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
-  function snapshot(){idb().then(function(db){var s=db.transaction('snap','readwrite').objectStore('snap');s.put({t:Date.now(),items:JSON.parse(JSON.stringify(items)),budget:JSON.parse(JSON.stringify(budget)),fixed:JSON.parse(JSON.stringify(fixed)),cats:JSON.parse(JSON.stringify(catList))});var q=s.getAllKeys();q.onsuccess=function(){pruneKeys(s,q.result)}}).catch(function(){})}
+  function snapshot(){idb().then(function(db){var s=db.transaction('snap','readwrite').objectStore('snap');s.put({t:Date.now(),items:JSON.parse(JSON.stringify(items)),budget:JSON.parse(JSON.stringify(budget)),fixed:JSON.parse(JSON.stringify(fixed)),cats:JSON.parse(JSON.stringify(catList)),income:JSON.parse(JSON.stringify(income))});var q=s.getAllKeys();q.onsuccess=function(){pruneKeys(s,q.result)}}).catch(function(){})}
   function pruneKeys(s,k){var lim=Date.now()-14*864e5,n=k.length-3;for(var i=0;i<n;i++){if(k[i]<lim||k.length-i>300)s.delete(k[i])}}
   function prune(){idb().then(function(db){var s=db.transaction('snap','readwrite').objectStore('snap');var q=s.getAllKeys();q.onsuccess=function(){pruneKeys(s,q.result)}}).catch(function(){})}
   function snaps(){return idb().then(function(db){return new Promise(function(res){var r=db.transaction('snap').objectStore('snap').getAll();r.onsuccess=function(){res(r.result.sort(function(a,b){return b.t-a.t}))};r.onerror=function(){res([])}})}).catch(function(){return []})}
   function fdt(t){return new Date(t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
-  function applyItems(arr,bud,fix,cts){
+  function applyItems(arr,bud,fix,cts,inc){
     if(Array.isArray(cts)){var cc=cleanCats(cts);if(cc.length){catList=cc;saveCats(true)}}
     migrate(arr);items=arr;
     if(bud&&typeof bud==='object'){var nb={};if(bud.Pasti&&!bud.Cibo)bud.Cibo=bud.Pasti;[FIX].concat(allCatNames()).forEach(function(c){var v=parseFloat(bud[c]);if(isFinite(v)&&v>0)nb[c]=v});budget=nb;try{localStorage.setItem(BK,JSON.stringify(budget))}catch(e){}}
     if(Array.isArray(fix)){fixed=cleanFixed(fix);try{localStorage.setItem(FK,JSON.stringify(fixed))}catch(e){}}
+    if(inc&&typeof inc==='object'){income=cleanIncome(inc);try{localStorage.setItem(IK,JSON.stringify(income))}catch(e){}}
     persist();render();
   }
   var bsc=$('bscrim');
@@ -583,7 +607,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       var sm=document.createElement('small');sm.textContent=x.items.length+(x.items.length===1?' spesa':' spese');t.appendChild(sm);
       var a=document.createElement('div');a.className='a';a.style.color='var(--acc)';a.textContent='Ripristina';
       b.appendChild(t);b.appendChild(a);
-      b.onclick=function(){ask('Ripristinare questa versione?','Ripristina',function(){applyItems(x.items,x.budget,x.fixed,x.cats);bsc.classList.remove('on')})};
+      b.onclick=function(){ask('Ripristinare questa versione?','Ripristina',function(){applyItems(x.items,x.budget,x.fixed,x.cats,x.income);bsc.classList.remove('on')})};
       box.appendChild(b);
     });
   })}
@@ -591,7 +615,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   $('bclose').onclick=function(){bsc.classList.remove('on')};
   bsc.onclick=function(e){if(e.target===this)bsc.classList.remove('on')};
   $('bexp').onclick=function(){
-    var f=new File([JSON.stringify({app:'spese',v:4,items:items,budget:budget,fixed:fixed,cats:catList},null,1)],'spese-backup-'+iso(new Date())+'.json',{type:'application/json'});
+    var f=new File([JSON.stringify({app:'spese',v:5,items:items,budget:budget,fixed:fixed,cats:catList,income:income},null,1)],'spese-backup-'+iso(new Date())+'.json',{type:'application/json'});
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(function(){})}
     else{var a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()}
   };
@@ -601,13 +625,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     r.onload=function(){try{
       var d=JSON.parse(r.result),arr=Array.isArray(d)?d:d.items;
       if(!Array.isArray(arr)||!arr.every(function(i){return i&&isFinite(i.amt)&&i.date&&i.cat}))throw 0;
-      ask('Importare '+arr.length+' spese? Sostituiranno quelle attuali.','Importa',function(){arr.forEach(function(i,n){if(!i.id)i.id=Date.now()+n;i.note=i.note||''});applyItems(arr,Array.isArray(d)?null:d.budget,Array.isArray(d)?null:d.fixed,Array.isArray(d)?null:d.cats);bsc.classList.remove('on')});
+      ask('Importare '+arr.length+' spese? Sostituiranno quelle attuali.','Importa',function(){arr.forEach(function(i,n){if(!i.id)i.id=Date.now()+n;i.note=i.note||''});applyItems(arr,Array.isArray(d)?null:d.budget,Array.isArray(d)?null:d.fixed,Array.isArray(d)?null:d.cats,Array.isArray(d)?null:d.income);bsc.classList.remove('on')});
     }catch(e){$('bstat').textContent='File non valido: scegli un backup creato da questa app.'}};
     r.readAsText(f);this.value='';
   };
   // Se i dati principali mancano ma esiste un backup, proponi il ripristino
   var hasMain=true;try{hasMain=localStorage.getItem(KEY)!==null}catch(e){}
-  if(!hasMain)snaps().then(function(s){if(s.length&&s[0].items.length)ask('Ho trovato un backup automatico del '+fdt(s[0].t)+' con '+s[0].items.length+' spese. Vuoi ripristinarlo?','Ripristina',function(){applyItems(s[0].items,s[0].budget,s[0].fixed,s[0].cats)})});
+  if(!hasMain)snaps().then(function(s){if(s.length&&s[0].items.length)ask('Ho trovato un backup automatico del '+fdt(s[0].t)+' con '+s[0].items.length+' spese. Vuoi ripristinarlo?','Ripristina',function(){applyItems(s[0].items,s[0].budget,s[0].fixed,s[0].cats,s[0].income)})});
 
   // La vecchia sincronizzazione con Google Sheet non c'è più: tolgo i dati di collegamento
   try{localStorage.removeItem('spese-sync');localStorage.removeItem('spese-dirty')}catch(e){}
@@ -677,22 +701,56 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       return '<row r="'+(ri+1)+'">'+cs+'</row>';
     }).join('');
     var cols='<cols>'+sh.cols.map(function(w,i){return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols>';
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+cols+'<sheetData>'+rows+'</sheetData></worksheet>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'+cols+'<sheetData>'+rows+'</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="'+(sh.cols.length>6?'landscape':'portrait')+'" fitToWidth="1" fitToHeight="0"/>'+(sh.chart?'<drawing r:id="rId1"/>':'')+'</worksheet>';
+  }
+  function ptsStr(a){return '<c:ptCount val="'+a.length+'"/>'+a.map(function(v,i){return '<c:pt idx="'+i+'"><c:v>'+xe(v)+'</c:v></c:pt>'}).join('')}
+  // grafico a colonne: ch = {title, catRef, cats, series:[{name,nameRef,ref,vals,color,pointColors}], labels, legend, anchor}
+  function chartXml(ch){
+    var fill=function(c){return '<c:spPr><a:solidFill><a:srgbClr val="'+c+'"/></a:solidFill></c:spPr>'};
+    var sers=ch.series.map(function(s,i){
+      var tx=s.nameRef?'<c:tx><c:strRef><c:f>'+xe(s.nameRef)+'</c:f><c:strCache>'+ptsStr([s.name])+'</c:strCache></c:strRef></c:tx>':'<c:tx><c:v>'+xe(s.name)+'</c:v></c:tx>';
+      var dpts=(s.pointColors||[]).map(function(c,j){return '<c:dPt><c:idx val="'+j+'"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/>'+fill(c)+'</c:dPt>'}).join('');
+      var lbl=ch.labels?'<c:dLbls><c:numFmt formatCode="#,##0.00 &quot;€&quot;" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>':'';
+      return '<c:ser><c:idx val="'+i+'"/><c:order val="'+i+'"/>'+tx+fill(s.color)+'<c:invertIfNegative val="0"/>'+dpts+lbl+
+        '<c:cat><c:strRef><c:f>'+xe(ch.catRef)+'</c:f><c:strCache>'+ptsStr(ch.cats)+'</c:strCache></c:strRef></c:cat>'+
+        '<c:val><c:numRef><c:f>'+xe(s.ref)+'</c:f><c:numCache><c:formatCode>General</c:formatCode>'+ptsStr(s.vals)+'</c:numCache></c:numRef></c:val></c:ser>';
+    }).join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+      '<c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="it-IT" sz="1200" b="1"/><a:t>'+xe(ch.title)+'</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>'+
+      '<c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>'+sers+'<c:gapWidth val="70"/><c:axId val="50010"/><c:axId val="50020"/></c:barChart>'+
+      '<c:catAx><c:axId val="50010"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="50020"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>'+
+      '<c:valAx><c:axId val="50020"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:numFmt formatCode="#,##0 &quot;€&quot;" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="50010"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx></c:plotArea>'+
+      (ch.legend?'<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>':'')+'<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>';
+  }
+  function drawingXml(a){
+    var pt=function(c,r){return '<xdr:col>'+c+'</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>'+r+'</xdr:row><xdr:rowOff>0</xdr:rowOff>'};
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor>'+
+      '<xdr:from>'+pt(a[0],a[1])+'</xdr:from><xdr:to>'+pt(a[2],a[3])+'</xdr:to>'+
+      '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Grafico 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>';
   }
   function xlsx(sheets){
-    var H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',N='http://schemas.openxmlformats.org/',n=sheets.length;
+    var H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',N='http://schemas.openxmlformats.org/',n=sheets.length,over='',k=0,parts=[];
+    var rel=function(id,type,target){return '<Relationship Id="'+id+'" Type="'+N+'officeDocument/2006/relationships/'+type+'" Target="'+target+'"/>'};
+    var R=function(inner){return H+'<Relationships xmlns="'+N+'package/2006/relationships">'+inner+'</Relationships>'};
+    sheets.forEach(function(s,i){
+      parts.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',text:sheetXml(s)});
+      if(s.chart){
+        k++;
+        parts.push({name:'xl/worksheets/_rels/sheet'+(i+1)+'.xml.rels',text:R(rel('rId1','drawing','../drawings/drawing'+k+'.xml'))});
+        parts.push({name:'xl/drawings/drawing'+k+'.xml',text:drawingXml(s.chart.anchor)});
+        parts.push({name:'xl/drawings/_rels/drawing'+k+'.xml.rels',text:R(rel('rId1','chart','../charts/chart'+k+'.xml'))});
+        parts.push({name:'xl/charts/chart'+k+'.xml',text:chartXml(s.chart)});
+        over+='<Override PartName="/xl/drawings/drawing'+k+'.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart'+k+'.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
+      }
+    });
     var ct=H+'<Types xmlns="'+N+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
-      sheets.map(function(s,i){return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}).join('')+'</Types>';
-    var rels=H+'<Relationships xmlns="'+N+'package/2006/relationships"><Relationship Id="rId1" Type="'+N+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+      sheets.map(function(s,i){return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}).join('')+over+'</Types>';
     var wb=H+'<workbook xmlns="'+N+'spreadsheetml/2006/main" xmlns:r="'+N+'officeDocument/2006/relationships"><sheets>'+
       sheets.map(function(s,i){return '<sheet name="'+xe(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>'}).join('')+'</sheets></workbook>';
-    var wbr=H+'<Relationships xmlns="'+N+'package/2006/relationships">'+
-      sheets.map(function(s,i){return '<Relationship Id="rId'+(i+1)+'" Type="'+N+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>'}).join('')+
-      '<Relationship Id="rId'+(n+1)+'" Type="'+N+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
-    var files=[{name:'[Content_Types].xml',text:ct},{name:'_rels/.rels',text:rels},{name:'xl/workbook.xml',text:wb},{name:'xl/_rels/workbook.xml.rels',text:wbr},{name:'xl/styles.xml',text:STYLES}];
-    sheets.forEach(function(s,i){files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',text:sheetXml(s)})});
-    return zip(files);
+    var wbr=R(sheets.map(function(s,i){return rel('rId'+(i+1),'worksheet','worksheets/sheet'+(i+1)+'.xml')}).join('')+rel('rId'+(n+1),'styles','styles.xml'));
+    var files=[{name:'[Content_Types].xml',text:ct},{name:'_rels/.rels',text:R(rel('rId1','officeDocument','xl/workbook.xml'))},{name:'xl/workbook.xml',text:wb},{name:'xl/_rels/workbook.xml.rels',text:wbr},{name:'xl/styles.xml',text:STYLES}];
+    return zip(files.concat(parts));
   }
   function titleRow(t,n){var r=[{v:t,s:2}];for(var i=1;i<n;i++)r.push({v:'',s:2});return r}
   // elenco di un mese: spese fisse, poi spese in ordine di data, poi il totale
@@ -706,6 +764,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     var last=rows.length,tot={v:r2(total),s:5};
     if(last>=first)tot.f='SUM(C'+first+':C'+last+')';
     rows.push([{v:'Totale '+title.toLowerCase(),s:7},{v:'',s:7},tot,{v:'',s:7}]);
+    var inc=income[k]||0,tr=rows.length;
+    if(inc>0){
+      var er=tr+1;
+      rows.push([{v:'Entrate',s:1},'',{v:inc,s:4},'']);
+      rows.push([{v:'Risparmio del mese',s:7},{v:'',s:7},{v:r2(inc-total),s:11,f:'C'+er+'-C'+tr},{v:'',s:7}]);
+    }
     return {name:name,cols:[14,26,14,36],rows:rows};
   }
   // riepilogo del mese per categoria: previste, effettive, differenza
@@ -721,7 +785,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     });
     var last=rows.length,r=last+1;
     rows.push([{v:'Totale',s:7},{v:r2(tp),s:5,f:'SUM(B'+first+':B'+last+')'},{v:r2(ta),s:5,f:'SUM(C'+first+':C'+last+')'},{v:r2(tp-ta),s:11,f:'B'+r+'-C'+r}]);
-    return {name:'Budget',cols:[26,14,14,14],rows:rows};
+    // riepilogo del mese: entrate, spese previste, spese effettive e quanto resta
+    var inc=income[k]||0;
+    rows.push([]);
+    var s0=rows.length+1;
+    rows.push([{v:'Entrate',s:1},{v:inc,s:4}]);
+    rows.push([{v:'Spese previste',s:1},{v:r2(tp),s:4,f:'B'+r}]);
+    rows.push([{v:'Spese effettive',s:1},{v:r2(ta),s:4,f:'C'+r}]);
+    rows.push([{v:'Risparmio del mese',s:7},{v:r2(inc-ta),s:11,f:'B'+s0+'-B'+(s0+2)}]);
+    var chart={title:'Entrate, spese previste ed effettive',labels:true,legend:false,
+      catRef:"'Budget'!$A$"+s0+":$A$"+(s0+2),cats:['Entrate','Spese previste','Spese effettive'],
+      series:[{name:'Importo',ref:"'Budget'!$B$"+s0+":$B$"+(s0+2),vals:[inc,r2(tp),r2(ta)],color:'8FA3BF',pointColors:['4E9F6C','8FA3BF',(tp>0&&ta>tp)?'D9622B':'5B7FD6']}],
+      anchor:[0,rows.length+1,4,rows.length+18]};
+    return {name:'Budget',cols:[26,14,14,14],rows:rows,chart:chart};
   }
   // ultimo mese da includere nell'anno: i passati per intero, l'anno in corso fino a oggi, i futuri solo se hanno spese
   function lastMonthOf(Y){
@@ -751,15 +827,32 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       for(var m=1;m<=12;m++){var v=r2((act[Y+'-'+p2(m)]||{})[c]||0);tot+=v;row.push({v:v,s:9})}
       row.push({v:r2(tot),s:9,f:'SUM(B'+r+':M'+r+')'});rows.push(row);
     });
-    var lastR=rows.length,tr=[{v:'Totale',s:7}],gt=0;
+    var lastR=rows.length,tr=[{v:'Totale',s:7}],gt=0,monthTot=[];
     for(var m2=1;m2<=12;m2++){
-      var sum=0;names.forEach(function(c){sum+=(act[Y+'-'+p2(m2)]||{})[c]||0});sum=r2(sum);gt+=sum;
+      var sum=0;names.forEach(function(c){sum+=(act[Y+'-'+p2(m2)]||{})[c]||0});sum=r2(sum);gt+=sum;monthTot[m2]=sum;
       tr.push(names.length?{v:sum,s:10,f:'SUM('+colName(m2)+first+':'+colName(m2)+lastR+')'}:{v:0,s:10});
     }
     tr.push(names.length?{v:r2(gt),s:10,f:'SUM(N'+first+':N'+lastR+')'}:{v:0,s:10});
     rows.push(tr);
+    var totRow=rows.length;
+    // entrate, spese e risparmio mese per mese
+    rows.push([]);
+    var er=rows.length+1,sr=er+1,rr=er+2,ent=[{v:'Entrate',s:1}],spe=[{v:'Spese',s:1}],ris=[{v:'Risparmio',s:7}],tE=0,tS=0,vE=[],vS=[],vR=[];
+    for(var m3=1;m3<=12;m3++){
+      var col=colName(m3),e=income[Y+'-'+p2(m3)]||0,sp=monthTot[m3]||0;tE+=e;tS+=sp;vE.push(e);vS.push(sp);vR.push(r2(e-sp));
+      ent.push({v:e,s:9});spe.push({v:sp,s:9,f:col+totRow});ris.push({v:r2(e-sp),s:11,f:col+er+'-'+col+sr});
+    }
+    ent.push({v:r2(tE),s:9,f:'SUM(B'+er+':M'+er+')'});spe.push({v:r2(tS),s:9,f:'SUM(B'+sr+':M'+sr+')'});ris.push({v:r2(tE-tS),s:11,f:'N'+er+'-N'+sr});
+    rows.push(ent,spe,ris);
     var cols=[26];for(var i=0;i<12;i++)cols.push(12);cols.push(15);
-    var out=[{name:'Riepilogo',cols:cols,rows:rows}];
+    var rng=function(r){return "'Riepilogo'!$B$"+r+":$M$"+r};
+    var chart={title:'Entrate, spese e risparmio mese per mese',labels:false,legend:true,
+      catRef:rng(2),cats:MESI3,
+      series:[{name:'Entrate',nameRef:"'Riepilogo'!$A$"+er,ref:rng(er),vals:vE,color:'7CC796'},
+              {name:'Spese',nameRef:"'Riepilogo'!$A$"+sr,ref:rng(sr),vals:vS,color:'5B7FD6'},
+              {name:'Risparmio',nameRef:"'Riepilogo'!$A$"+rr,ref:rng(rr),vals:vR,color:'F2A93B'}],
+      anchor:[0,rows.length+1,14,rows.length+21]};
+    var out=[{name:'Riepilogo',cols:cols,rows:rows,chart:chart}];
     for(var mm=1;mm<=last;mm++){
       var kk=Y+'-'+p2(mm);
       if(items.some(function(i){return ym(i.date)===kk})||activeFixed(kk).length)

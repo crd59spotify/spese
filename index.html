@@ -84,9 +84,13 @@ input.amt{font-size:30px;font-weight:700;padding:10px 12px}
 .bt td.plus{text-align:center;padding:0}
 .addcat{width:100%;background:none;border:0;color:var(--acc);font:600 24px/1 -apple-system,system-ui,sans-serif;padding:10px;cursor:pointer}
 #catscrim{z-index:6}
-.inc{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border-radius:14px;padding:6px 8px 6px 14px;margin-top:10px}
-.inc label{margin:0;color:var(--ink);font-weight:600;font-size:16px}
-.inc input{width:120px;text-align:right;font-size:16px;padding:7px 8px}
+.inc{background:var(--card);border-radius:14px;padding:12px 14px 0;margin-top:10px}
+.inchead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600;padding-bottom:8px}
+.inchead b{font-variant-numeric:tabular-nums}
+.incrow{display:flex;justify-content:space-between;gap:12px;width:100%;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;padding:11px 0;cursor:pointer}
+.incrow span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.incrow span:last-child{font-variant-numeric:tabular-nums;font-weight:600;flex:none}
+.incplus{display:block;width:100%;background:none;border:0;border-top:1px solid var(--line);color:var(--acc);font:600 24px/1 -apple-system,system-ui,sans-serif;padding:10px;cursor:pointer}
 .sav{text-align:center;font-weight:600;margin:6px 0 0}
 .sav.neg{color:var(--bad)}
 .sav.hint{font-weight:400}
@@ -112,7 +116,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <div class="cats" id="cats"></div>
   <div id="list"></div>
   <div id="bview" hidden>
-    <div class="inc"><label for="incinp" id="inclbl">Entrate</label><input id="incinp" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Entrate del mese"></div>
+    <div class="inc"><div class="inchead"><span id="inclbl">Entrate</span><b id="inctot"></b></div><div id="inclist"></div><button type="button" class="incplus" id="incadd" aria-label="Aggiungi entrata">+</button></div>
     <table class="bt" id="bt"></table>
     <p class="hint" style="margin:8px 4px 0">Tocca il nome di una categoria per rinominarla o eliminarla.</p>
     <div class="chart" id="chart" role="img"></div>
@@ -177,6 +181,23 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       <button class="del" id="catdel" hidden>Elimina</button>
       <button class="cancel" id="catcancel">Annulla</button>
       <button class="save" id="catsave">Salva</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="iscrim">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ititle">
+    <h2 id="ititle">Nuova entrata</h2>
+    <label for="iamt">Importo (€)</label>
+    <input class="amt" id="iamt" inputmode="decimal" placeholder="0,00" autocomplete="off">
+    <label for="inote">Nota</label>
+    <input id="inote" maxlength="60" placeholder="Es. Stipendio, rimborso, regalo" autocomplete="off">
+    <p class="hint" id="ihint" style="margin-top:10px"></p>
+    <div class="err" id="ierr" role="alert"></div>
+    <div class="btns">
+      <button class="del" id="idel" hidden>Elimina</button>
+      <button class="cancel" id="icancel">Annulla</button>
+      <button class="save" id="isave">Salva</button>
     </div>
   </div>
 </div>
@@ -251,7 +272,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   try{fixed=cleanFixed(JSON.parse(localStorage.getItem(FK)||'[]'))}catch(e){fixed=[]}
   // Entrate: un importo per ogni mese (chiave "2026-11")
   var IK='spese-income',income={};
-  function cleanIncome(o){var r={};if(o&&typeof o==='object')Object.keys(o).forEach(function(k){var v=+o[k];if(/^\d{4}-\d{2}$/.test(k)&&isFinite(v)&&v>0)r[k]=r2(v)});return r}
+  // Entrate: per ogni mese ("2026-11") un elenco di voci {id, amt, note}. Accetta anche il vecchio formato (un solo importo)
+  function cleanIncome(o){
+    var r={},n=0;
+    if(o&&typeof o==='object')Object.keys(o).forEach(function(k){
+      if(!/^\d{4}-\d{2}$/.test(k))return;
+      var v=o[k],list=[];
+      if(Array.isArray(v))v.forEach(function(e){var a=+(e&&e.amt);if(isFinite(a)&&a>0)list.push({id:e.id||Date.now()+(n++),amt:r2(a),note:String(e.note||'').slice(0,60)})});
+      else{var a2=+v;if(isFinite(a2)&&a2>0)list.push({id:Date.now()+(n++),amt:r2(a2),note:''})}
+      if(list.length)r[k]=list;
+    });
+    return r;
+  }
+  function incList(k){return income[k]||[]}
+  function incTotal(k){var t=0;incList(k).forEach(function(e){t+=e.amt});return r2(t)}
   try{income=cleanIncome(JSON.parse(localStorage.getItem(IK)||'{}'))}catch(e){income={}}
   function saveIncome(){try{localStorage.setItem(IK,JSON.stringify(income))}catch(e){}snapshot()}
   function saveFixed(){try{localStorage.setItem(FK,JSON.stringify(fixed))}catch(e){}snapshot()}
@@ -329,16 +363,52 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     else{sv.textContent='Inserisci le entrate del mese per vedere quanto risparmi.';sv.className='sav hint'}
   }
   var budgetUpd=null;
-  $('incinp').onchange=function(){
-    var v=parseFloat(this.value.replace(/\s/g,'').replace(',','.'));if(!isFinite(v)||v<0)v=0;v=r2(v);
-    var k=curYm();if(v)income[k]=v;else delete income[k];
-    this.value=v?String(v).replace('.',','):'';saveIncome();if(budgetUpd)budgetUpd();
+  var incEdit=null;
+  function drawIncome(){
+    var k=curYm(),box=$('inclist');box.innerHTML='';
+    $('inclbl').textContent='Entrate di '+monthLabel(k);$('inctot').textContent=eur0.format(incTotal(k));
+    incList(k).forEach(function(e){
+      var b=document.createElement('button');b.type='button';b.className='incrow';
+      var n=document.createElement('span');n.textContent=e.note||'Entrata';
+      var a=document.createElement('span');a.textContent=eur0.format(e.amt);
+      b.appendChild(n);b.appendChild(a);b.onclick=function(){openInc(e)};box.appendChild(b);
+    });
+  }
+  function openInc(e){
+    incEdit=e||null;
+    $('ititle').textContent=e?'Modifica entrata':'Nuova entrata';
+    $('iamt').value=e?String(e.amt).replace('.',','):'';
+    $('inote').value=e?e.note:'';
+    $('ihint').textContent='Entrata di '+monthLabel(curYm())+'.';
+    $('idel').hidden=!e;$('ierr').textContent='';
+    $('iscrim').classList.add('on');
+    setTimeout(function(){$('iamt').focus()},50);
+  }
+  function closeInc(){$('iscrim').classList.remove('on')}
+  $('incadd').onclick=function(){openInc(null)};
+  $('isave').onclick=function(){
+    var v=parseFloat($('iamt').value.replace(/\s/g,'').replace(',','.')),note=$('inote').value.trim().slice(0,60);
+    if(!isFinite(v)||v<=0){$('ierr').textContent='Inserisci un importo maggiore di zero.';return}
+    v=r2(v);var k=curYm();
+    if(incEdit){incEdit.amt=v;incEdit.note=note}
+    else{(income[k]||(income[k]=[])).push({id:Date.now(),amt:v,note:note})}
+    saveIncome();closeInc();render();
   };
+  $('idel').onclick=function(){
+    if(!incEdit)return;var target=incEdit,k=curYm();
+    ask('Eliminare questa entrata'+(target.note?' (“'+target.note+'”)':'')+'?','Elimina',function(){
+      income[k]=incList(k).filter(function(x){return x!==target});if(!income[k].length)delete income[k];
+      saveIncome();closeInc();render();
+    },true);
+  };
+  $('icancel').onclick=closeInc;
+  $('iscrim').onclick=function(e){if(e.target===this)closeInc()};
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeInc()});
   function renderBudget(mine,fx){
     if(tab!=='budget')return;
     var act={};mine.forEach(function(i){act[i.cat]=(act[i.cat]||0)+i.amt});
     fx.forEach(function(x){act[FIX]=(act[FIX]||0)+x.amt});
-    var kk=curYm();$('inclbl').textContent='Entrate di '+monthLabel(kk);$('incinp').value=income[kk]?String(income[kk]).replace('.',','):'';
+    drawIncome();
     var t=$('bt');t.innerHTML='<thead><tr><th>Categoria</th><th>Previste</th><th>Effettive</th><th>Diff.</th></tr></thead>';
     var tb=document.createElement('tbody'),cells={},rows=[FIX].concat(catsFor(curYm()));
     rows.forEach(function(c){
@@ -368,7 +438,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
       });
       tp=r2(tp);ta=r2(ta);df=r2(tp-ta);
       f[1].textContent=eur0.format(tp);f[2].textContent=eur0.format(ta);f[3].textContent=eur0.format(df);f[3].className=df<0?'neg':'';
-      drawChart(tp,ta,income[curYm()]||0);
+      drawChart(tp,ta,incTotal(curYm()));
     }
     budgetUpd=upd;upd();
   }
@@ -764,11 +834,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     var last=rows.length,tot={v:r2(total),s:5};
     if(last>=first)tot.f='SUM(C'+first+':C'+last+')';
     rows.push([{v:'Totale '+title.toLowerCase(),s:7},{v:'',s:7},tot,{v:'',s:7}]);
-    var inc=income[k]||0,tr=rows.length;
-    if(inc>0){
-      var er=tr+1;
-      rows.push([{v:'Entrate',s:1},'',{v:inc,s:4},'']);
-      rows.push([{v:'Risparmio del mese',s:7},{v:'',s:7},{v:r2(inc-total),s:11,f:'C'+er+'-C'+tr},{v:'',s:7}]);
+    var ents=incList(k),tr=rows.length;
+    if(ents.length){
+      rows.push([]);
+      var e1=rows.length+1,inc=0;
+      ents.forEach(function(e){rows.push(['','Entrata',{v:e.amt,s:4},e.note]);inc+=e.amt});
+      var e2=rows.length,te=rows.length+1;
+      rows.push([{v:'Totale entrate',s:7},{v:'',s:7},{v:r2(inc),s:5,f:'SUM(C'+e1+':C'+e2+')'},{v:'',s:7}]);
+      rows.push([{v:'Risparmio del mese',s:7},{v:'',s:7},{v:r2(inc-total),s:11,f:'C'+te+'-C'+tr},{v:'',s:7}]);
     }
     return {name:name,cols:[14,26,14,36],rows:rows};
   }
@@ -786,7 +859,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     var last=rows.length,r=last+1;
     rows.push([{v:'Totale',s:7},{v:r2(tp),s:5,f:'SUM(B'+first+':B'+last+')'},{v:r2(ta),s:5,f:'SUM(C'+first+':C'+last+')'},{v:r2(tp-ta),s:11,f:'B'+r+'-C'+r}]);
     // riepilogo del mese: entrate, spese previste, spese effettive e quanto resta
-    var inc=income[k]||0;
+    var inc=incTotal(k);
     rows.push([]);
     var s0=rows.length+1;
     rows.push([{v:'Entrate',s:1},{v:inc,s:4}]);
@@ -839,7 +912,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     rows.push([]);
     var er=rows.length+1,sr=er+1,rr=er+2,ent=[{v:'Entrate',s:1}],spe=[{v:'Spese',s:1}],ris=[{v:'Risparmio',s:7}],tE=0,tS=0,vE=[],vS=[],vR=[];
     for(var m3=1;m3<=12;m3++){
-      var col=colName(m3),e=income[Y+'-'+p2(m3)]||0,sp=monthTot[m3]||0;tE+=e;tS+=sp;vE.push(e);vS.push(sp);vR.push(r2(e-sp));
+      var col=colName(m3),e=incTotal(Y+'-'+p2(m3)),sp=monthTot[m3]||0;tE+=e;tS+=sp;vE.push(e);vS.push(sp);vR.push(r2(e-sp));
       ent.push({v:e,s:9});spe.push({v:sp,s:9,f:col+totRow});ris.push({v:r2(e-sp),s:11,f:col+er+'-'+col+sr});
     }
     ent.push({v:r2(tE),s:9,f:'SUM(B'+er+':M'+er+')'});spe.push({v:r2(tS),s:9,f:'SUM(B'+sr+':M'+sr+')'});ris.push({v:r2(tE-tS),s:11,f:'N'+er+'-N'+sr});
